@@ -1,5 +1,3 @@
-# Creating obstacles, waypoints and agents
-
 The directory 'objects' contains the definitions of various simulation classes. 
 This is done in the form of matlab classes, containing each algorithm and physical
 properties. Each object must provide certain methods for the simulation to interact
