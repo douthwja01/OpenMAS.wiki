@@ -61,11 +61,13 @@ By default, OpenMAS will create figures for the scenario upon completion. These 
 - 'TIMES'		+ Plots of the computation times, if stored to the agent.DATA property.
 - 'NONE'		+ Suppress figures intentionally.
 
+(The figure labels ('.FIG') do not need to be capitalised)
+
 ## First run
 
 To interact with the environment, you can simply pass a list of input arguments to OMAS_intialise (as seen in example_setup.m), this resembles:
 
-[DATA,META] = OMAS_initialise('objects',agentArray,'figures',{'FIG','GIF'});
+[DATA,META] = OMAS_initialise('objects',objectArray,'figures',{'FIG','GIF'});
 
 To test and agent you define yourself, copy the example agent (agent_example.m) and 
 begin assigning its behavioural functions. Build a cell array of agents and hand them to
