@@ -1,13 +1,13 @@
-%%% GENERAL README %%%
+# Overview
 
 OpenMAS is an open-source multi-agent simulator for Matlab. This software package provides a number of tools necessary for the simulation of multi-agent systems with complex agent definitions. The software packages environment is based upon Matlab's object orientated functionality; allowing users to build and define their own agent definitions and simulate their interactions in defined scenarios.
 
-## TO RUN
+## Quick start
 
 - To test run the simulator with an example agent, run 'example_setup.m'.
 - Alter this "setup" file to define different scenarios and unique agent combinations.
 
-## DIRECTORY OVERVIEW
+## Package contents
 
 This file is intended to provide an brief introduction to this opensource multi-agent
 simulation (OpenMAS) tool. This directory contains a number of folders that 
