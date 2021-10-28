@@ -67,7 +67,7 @@ To interact with the environment, you can simply pass a list of input arguments 
 
 [DATA,META] = OMAS_initialise('objects',objectArray,'figures',{'FIG','GIF'});
 
-To test and agent you define yourself, copy the example agent (agent_example.m) and 
+To test an agent you define yourself, copy the example agent (agent_example.m) and 
 begin assigning its behavioural functions. Build a cell array of agents and hand them to
 a predefined scenario to get started and initialise their global properties; by default all agents and objects will start at the origin. Finally define the simulation parameters (agents, time, timestep) and the requested figures to be generated. 
 
