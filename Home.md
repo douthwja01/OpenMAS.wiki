@@ -4,4 +4,4 @@ OpenMAS is an open-source multi-agent simulator for Matlab. This software packag
 
 Documentation on OpenMAS is currently limited. Additional information on OpenMAS and similar projects can be found on my website: https://douthwja01.github.io/.
 
-Please see the page links on the right hand side, in addition to the quick-start page to get started with OpenMAS.
+Please see the page links on the right hand side, in addition to the [Getting Started](https://github.com/douthwja01/OpenMAS/wiki/Getting-Started) guide to start using OpenMAS.
