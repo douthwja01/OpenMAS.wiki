@@ -1,75 +1,167 @@
-OpenMAS is an open-source multi-agent simulator for Matlab. This software package provides a number of tools necessary for the simulation of multi-agent systems with complex agent definitions. The software packages environment is based upon Matlab's object orientated functionality; allowing users to build and define their own agent definitions and simulate their interactions in defined scenarios.
+## Codebase
 
-## Quick start
+OpenMAS is a MATLAB framework. A setup script builds objects. `OMAS_initialise` checks them, steps the world, then `OMAS_analysis` writes figures and statistics. Agent algorithms live in classes under `objects/` and are never called by name from the simulator. The simulator only calls `setup` once and `main` once per step.
 
-- To test run the simulator with an example agent, run 'example_setup.m'.
-- Alter this "setup" file to define different scenarios and unique agent combinations.
+## Repository layout
 
-## Package contents
+| Path | Role |
+| --- | --- |
+| `core/` | Simulator, analysis, figures, events, collision tests. Treat this as the framework. |
+| `core/utils/` | Shared MATLAB utilities (`GetParameterOverrides_recursive`, rotations, projections). |
+| `objects/base/` | `objectDefinition`, `agent`, `agent_2D`, `agent_3D`, `agent_tools`, `waypoint`. |
+| `objects/agents/` | Concrete decision algorithms (VO, ORCA, interval, formation, boids). |
+| `objects/vehicles/` | Vehicle plants (`quadcopter`, `ARdrone`, `fixedWing`, airframes). Older plants are in `vehicles/legacy/`. |
+| `objects/obstacles/` | Passive bodies: generic obstacles, cuboids, spheroids, `earth`, `moon`. |
+| `objects/models/` | STL meshes. A mesh is loaded when its file name matches the class or a superclass. |
+| `objects/tools/` | Shared algorithm helpers: `VO_tools`, `vector_tools`, `formation_tools`, `interval_tools`. |
+| `scenarios/` | Functions that place an object set in the global frame, plus `scenario_builder`. |
+| `examples/` | `setup_example.m`, `setup_monte_carlo.m`, and the in-repo notes `README.md` and `agents.md`. |
+| `studies/` | Longer scripts written for the SDF 2017, UKACC 2018, US 2019, and solar-system examples. Several still call retired function names. See [Studies](Studies). |
+| `setup_example.m` | Root debug setup. Same idea as the example, with more agents and `'figures', {'all'}`. |
+| `setup_monte_carlo.m` | Root comparative Monte Carlo over planar VO methods and three layouts. |
+| `data/` | Default session output when `outputPath` is left unset. One folder per run. |
+| `toolboxes/` | Optional third-party code, including INTLAB for interval agents. |
 
-This file is intended to provide an brief introduction to this opensource multi-agent
-simulation (OpenMAS) tool. This directory contains a number of folders that 
-together form a framework for the simulation of generic multi-agent scenarios.  
-Inside this directory:
+`core/OMAS_system.GetFileDependancies` adds framework paths when a simulation starts. A setup script still needs `objects` (recursively) and `scenarios` on the path before it constructs classes.
 
-- environment 
-	+ The directory containing the simulation functions and utilities.
-	[it is advised you do not change anything within this folder]
+## The `OMAS_initialise` interface
 
-- objects   
-	+ The directory of user/default object and agent definitions.
+Inputs are name-value pairs. Unrecognised names are ignored. Timing fields are written onto the internal `TIME` structure.
 
-- scenarios 
-	+ A directory of scenario definitions. Functions within here are 
-	  designed to generate the object initial conditions in the global
-	  coordinate system. Scenario.fig, scenario.mat may be auto generated.
-- data 
-	+ A directory that may be auto-generated, either in the repo directory or on the users desktop, but may assigned using the "outputPath" parameter.
+| Name | Default | Meaning |
+| --- | --- | --- |
+| `objects` | none | Cell array of object handles. Required. Every entry must be an object. |
+| `duration` | `1000` | Length in seconds, measured from `startTime`. |
+| `dt` | `0.5` | Fixed step in seconds. Must be smaller than `duration`. |
+| `startTime` | `0` | First sample. The time vector is `startTime:dt:endTime`. |
+| `idleTimeOut` | `1` | Extra seconds to keep running after every agent reports idle. |
+| `figures` | `{'events','fig'}` | A string or a cell array of labels. `'fig'` is not a generator label; use the names on the [Figures](Figures) page. `'all'` and `'none'` are special. |
+| `warningDistance` | `5` | Proximity margin in metres, measured outside the two object radii. |
+| `conditionTolerance` | `1e-3` | Numeric tolerance for collision and detection tests. |
+| `outputPath` | `<pwd>/data` | Directory that receives a new session folder. |
+| `verbosity` | `2` | `0` quiet, `1` each step, `2` each object update. |
+| `threadPool` | `false` | When `true`, agent cycles run in a `parfor` over a local pool. Forced off in Monte Carlo mode. |
+| `monteCarloMode` | `false` | Writes each cycle into a uniquely named folder and disables the thread pool. Set by `OMAS_monteCarlo`, not by hand. |
+| `gui` | `true` | Reserved flag. |
+| `publishMode` | `false` | When `true`, figure generation also writes publication PDFs. |
 
-IMPORTANT: When running the simulation, it will attempt to find all the associated paths in the git directory, please do not rename the main files.
+`duration` must be at least `dt`. `idleTimeOut` must be zero or positive.
 
-## General usage directions
+Before the loop, every object must have a `3x1` `position`, a `3x1` `velocity`, and a `4x1` `quaternion`. The simulator then calls `setup(localVelocity, localEuler)` with the velocity and ZYX Euler angles in that object's body frame.
 
-Below is an overview of the complete process:
-1. Add the set of directories to the path of your script [i.e 'addpath('objects')'] 
-	(Some of these will be added automatically).
-2. Define the matrix of initial states using the 'scenarioBuilder' or use and existing 
-		scenario defined in /scenarios.
-3. Initialise the array of objects/agents with these initial conditions by passing a cell array of objects to that scenario.
-4. Pass the array to the simulation with additional simulation parameters via the simulation wrapper function 'simulation_initialise' as shown in 'example_setup.m'.
-5. Find the output DATA and META structures, in addition to selected figures within the directory "data" (unless explicitly stated to output elsewhere).
+Outputs:
 
-This process can be seen described in 'example_setup.m'.
+- `DATA` — sampled trajectories, timing, and the event statistics added by analysis.
+- `META` — the terminal record: time, object summaries, and `outputPath`.
 
-## Generating output figures
+## What one time step does
 
-By default, OpenMAS will create figures for the scenario upon completion. These figures are generated by passing a cell array of labels to the simulation wrapper using the "figures" argument. The default list of available figures is given below:
+`OMAS_process` walks `TIME.timeVector`. At step `k`:
 
-- 'ALL' 		+ Outputs all available figures.
-- 'EVENTS' 		+ A summary of the simulation events that occurred over the simulated time frame.
-- 'COLLISIONS'   	+ Snapshots of the the collision instances between agents.
-- 'TRAJECTORIES' 	+ Produces a time-series plot of each agents global state trajectories.
-- 'SEPARATIONS'  	+ The inter-agent separations from the perspective of each agent.
-- 'CLOSEST'		+ A comparison of the two closest agents over time.
-- 'INPUTS'		+ The control input trajectories, if stored to the agent.DATA property.
-- 'PLAN'		+ A simple top-down trajectory figure for all agents.
-- 'ISOMETRIC' 		+ An isometric summation of the global agent trajectories.
-- 'GIF'			+ An animation of the isometric view.
-- 'AVI'			+ An video of the time series from the global prospective as a .avi.
-- 'TIMES'		+ Plots of the computation times, if stored to the agent.DATA property.
-- 'NONE'		+ Suppress figures intentionally.
+1. **Idle exit.** If every agent has `idleStatus` set, the loop prints a countdown and stops once `idleTimeOut` has elapsed. A scene with no agents runs to `duration`.
+2. **Stamp the clock.** `currentTime` and `currentStep` are updated.
+3. **Record the state.** Each object's global state is copied into `DATA.globalTrajectories` before the objects move.
+4. **Integrate the world model.** `OMAS_updateGlobalStates` advances every meta object with the velocity and quaternion stored on that object:
 
-(The figure labels ('.FIG') do not need to be capitalised)
+   `position = position + velocity * dt`
 
-## First run
+   The position written inside the object is not the one that is integrated. The scene moves by the velocity `main` published on the previous step.
+5. **Separations and events.** Pairwise separations, warnings, collisions, and detections are evaluated. New and cleared conditions become `eventDefinition` records.
+6. **Object cycles.** Agents receive an observation packet. Obstacles and waypoints are stepped with time only. `misc` objects are left as they are.
+7. **Advance.** The first recorded column is the initial condition. Later columns are the integral of velocity published so far.
 
-To interact with the environment, you can simply pass a list of input arguments to OMAS_intialise (as seen in example_setup.m), this resembles:
+Global coordinates are East-North-Up, stored as MATLAB `x`, `y`, `z`. The rotation matrix `R` maps a global vector into the body frame (`body = R * global`). Body `x` is forward.
 
-[DATA,META] = OMAS_initialise('objects',objectArray,'figures',{'FIG','GIF'});
+## Object types
 
-To test an agent you define yourself, copy the example agent (agent_example.m) and 
-begin assigning its behavioural functions. Build a cell array of agents and hand them to
-a predefined scenario to get started and initialise their global properties; by default all agents and objects will start at the origin. Finally define the simulation parameters (agents, time, timestep) and the requested figures to be generated. 
+`OMAS_objectType` is stored on `GLOBAL.type` and selects the update branch.
 
+| Enum | Value | Called as |
+| --- | --- | --- |
+| `misc` | 0 | Not stepped. Stays at its last global state. |
+| `agent` | 1 | `main(ENV, observationPacket)` |
+| `obstacle` | 2 | `main(ENV)` |
+| `waypoint` | 3 | `main(ENV)` |
 
-		         
+`OMAS_hitBoxType` selects the collision volume: `none`, `spherical`, `AABB`, `OBB`, `capsule`, or `mesh`. `none` skips warning and collision tests.
+
+## Observations
+
+Only objects whose type is `agent` receive a packet. For every other object currently in detection, the simulator appends one struct:
+
+| Field | Contents |
+| --- | --- |
+| `objectID`, `name`, `type`, `colour` | Identity of the observed object. |
+| `position`, `velocity` | Relative pose in the **observer's body frame**. 3-vectors for a 3D agent, 2-vectors for an `agent_2D`. |
+| `range`, `heading`, `elevation`, `width` | Spherical range, azimuth, elevation, and apparent angular width. |
+| `radius` | Size used for the angular-width estimate. |
+| `geometry` | Mesh in the observer frame. Empty when the object has no mesh. |
+| `DEBUG` | `globalPosition`, `globalVelocity`, and waypoint `priority`. Ground truth for debugging. |
+
+Detection is decided before `main`:
+
+- The observer's `detectionRadius` sphere is tested against the other object's `radius`.
+- A waypoint is reported only when `waypoint.IDAssociationCheck` accepts the observer.
+- If the observed object has a triangular mesh, a face must intersect the detection sphere.
+- Detection is one-way. A long horizon can see an agent whose shorter horizon cannot see back.
+
+An empty packet means nothing is inside the detection volume this step.
+
+## Events
+
+The first time a pair enters or leaves detection, warning, collision, or waypoint range, an event is logged. Repeating the same condition does not emit another event until it clears (`null_detection`, `null_warning`, `null_collision`).
+
+Warnings compare the gap between centroids, after both radii are subtracted, with `warningDistance`. Collisions use `OMAS_collisionDetection` and the hit box. Waypoint capture is a collision test against a waypoint the agent is allowed to claim, and it does not also raise a collision event.
+
+`eventType` labels are `detection`, `warning`, `collision`, `waypoint`, and the matching `null_*` clears.
+
+## The `ENV` structure
+
+`UpdateObjects` passes `ENV = META.TIME` plus `ENV.outputPath`.
+
+| Field | Meaning |
+| --- | --- |
+| `dt` | Step length, seconds. |
+| `currentTime` | Time of the sample just recorded. |
+| `currentStep` | Index into `timeVector`, starting at 1. |
+| `timeVector` | Full planned time row. |
+| `startTime`, `endTime`, `duration` | Schedule bounds. `endTime` is rewritten to the actual stop time. |
+| `numSteps`, `frequency` | Step count and `1/dt`. |
+| `idleTimeOut` | Idle hold, seconds. |
+| `outputPath` | Session directory. |
+
+Agents are called as `this = this.main(ENV, observationPacket)`. Obstacles and waypoints are called as `this = this.main(ENV)`. The method must return the same object. On the following step the simulator reads `GetGLOBAL('velocity')`, `GetGLOBAL('quaternion')`, and `GetGLOBAL('idleStatus')`.
+
+## Files and trajectory layout
+
+`ConfigureOutputDirectory` creates `<outputPath>/<yyyy-mm-dd@HH-MM-SS>-session-data/`.
+
+`DATA.globalTrajectories` has one column per planned step and `10 * nObjects` rows. For object `i`, rows `stateIndex(1,i):stateIndex(2,i)` are:
+
+```text
+[x; y; z; vx; vy; vz; qw; qx; qy; qz]
+```
+
+Early termination leaves trailing `NaN` columns. The position in a column is the simulator integral of published velocity, sampled at the start of the step.
+
+`META.OBJECTS(i)` is the public record of object `i`: `objectID`, `name`, `class`, `type`, `hitBox`, `colour`, `symbol`, `radius`, `detectionRadius`, `idleStatus`, `globalState` (`[position; velocity; quaternion]`), `R`, `relativePositions`, and `objectStatus`.
+
+## Core files worth knowing
+
+| File | Role |
+| --- | --- |
+| `core/OMAS_initialise.m` | Argument parsing, checks, then process and analysis. |
+| `core/OMAS_process.m` | The time loop. |
+| `core/OMAS_updateGlobalStates.m` | Integrates published velocity. A MEX build sits beside it. |
+| `core/OMAS_collisionDetection.m` | Hit-box tests. |
+| `core/OMAS_eventHandler.m` | Opens and closes events. |
+| `core/OMAS_analysis.m` | Statistics and the call into the figure generator. |
+| `core/OMAS_figureGenerator.m` | The `figures` label switch. |
+| `core/OMAS_figureProperties.m` | Shared axis, font, and animation settings. |
+| `core/OMAS_monteCarlo.m` | Repeated cycles, session statistics, comparison figures. |
+| `core/OMAS_objectType.m` | `misc`, `agent`, `obstacle`, `waypoint`. |
+| `core/OMAS_hitBoxType.m` | Collision-volume enum. |
+| `core/OMAS_geometry.m` | Rotations and geometry helpers. |
+| `core/OMAS_graphics.m` | Mesh scaling and import. |
+| `core/OMAS_modelViewer.m` | Inspect an STL. |
+| `core/OMAS_objectDiagnostics.m` | Dump an object's public surface. |
